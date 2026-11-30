@@ -1,0 +1,41 @@
+Risk Management Policy
+
+Purpose
+This policy defines the company's approach to identifying, assessing,
+treating, and monitoring risks to the confidentiality, integrity, and
+availability of company and customer information.
+
+Scope
+This policy applies to risks arising from the company's systems,
+processes, personnel, facilities, and third-party relationships.
+
+Policy
+
+1. Risk Identification
+Risks must be identified through periodic risk assessments, incident
+analysis, audits, and input from relevant stakeholders across the
+business.
+
+2. Risk Assessment
+Identified risks must be assessed for likelihood and impact, and recorded
+in a risk register along with their assessed severity.
+
+3. Risk Treatment
+For each identified risk, the company must determine and document a
+treatment approach: mitigation, acceptance, transfer, or avoidance.
+
+4. Risk Register Maintenance
+The risk register must be reviewed and updated at least annually, and
+whenever a significant change to the business or threat landscape occurs.
+
+5. Reporting
+Significant risks must be reported to relevant leadership, including
+management's rationale for any accepted risk that exceeds the company's
+normal risk tolerance.
+
+6. Monitoring
+Treated risks must be monitored to confirm that implemented controls
+remain effective over time.
+
+Review
+This policy is reviewed at least annually by the policy owner.

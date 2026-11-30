@@ -1,0 +1,46 @@
+Business Continuity and Disaster Recovery Policy
+
+Purpose
+This policy establishes requirements for maintaining business operations
+and recovering critical systems and data in the event of a disruption,
+outage, or disaster.
+
+Scope
+This policy applies to all business units, systems, and facilities whose
+disruption could materially impact the company's ability to deliver
+products or services.
+
+Policy
+
+1. Business Impact Analysis
+The company must maintain a business impact analysis identifying critical
+business functions, dependencies, and acceptable recovery time objectives
+(RTO) and recovery point objectives (RPO).
+
+2. Business Continuity Plan
+A documented business continuity plan must be maintained, describing the
+procedures and resources required to maintain or resume critical business
+functions during a disruption.
+
+3. Disaster Recovery Plan
+A documented disaster recovery plan must be maintained for critical
+systems and infrastructure, including backup, restoration, and failover
+procedures.
+
+4. Testing
+Business continuity and disaster recovery plans must be tested at least
+annually, and results must be documented along with any corrective
+actions identified.
+
+5. Communication
+The plan must define communication procedures for notifying employees,
+customers, and other stakeholders in the event of a significant
+disruption.
+
+6. Plan Maintenance
+Plans must be reviewed and updated at least annually, or following a
+significant change to the business, its systems, or a test that reveals
+gaps.
+
+Review
+This policy is reviewed at least annually by the policy owner.

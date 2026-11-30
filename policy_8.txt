@@ -1,0 +1,43 @@
+Asset Management Policy
+
+Purpose
+This policy establishes requirements for identifying, tracking, and
+protecting the company's physical and information assets throughout their
+lifecycle.
+
+Scope
+This policy applies to all hardware, software, and information assets
+owned, leased, or managed by the company.
+
+Policy
+
+1. Asset Inventory
+The company must maintain an inventory of assets, including (at minimum)
+company-owned laptops and mobile devices, servers, and critical software
+systems, along with each asset's assigned owner.
+
+2. Asset Ownership
+Every asset recorded in the inventory must have a designated owner
+responsible for its appropriate use, protection, and eventual disposal.
+
+3. Acceptable Use
+Assets must be used in accordance with the company's Acceptable Use
+Policy and any additional handling requirements tied to the asset's data
+classification.
+
+4. Asset Tracking
+Asset assignments and locations must be updated in the inventory when an
+asset is issued, transferred, or returned.
+
+5. Secure Disposal
+Assets no longer in use must be securely wiped or physically destroyed
+before disposal or transfer outside the company, consistent with the
+company's data classification requirements.
+
+6. Lost or Stolen Assets
+Any lost or stolen asset must be reported promptly so that access
+associated with that asset can be revoked or remotely wiped where
+possible.
+
+Review
+This policy is reviewed at least annually by the policy owner.

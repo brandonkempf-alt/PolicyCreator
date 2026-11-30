@@ -6,16 +6,17 @@ A small Streamlit app with two tabs for working with policies in Drata via
 Drata's Public API:
 
   Create / Replace Policies
-    Creates (or, optionally, replaces the content of) 5 policies in Drata
-    in one pass:
-      - Each policy's content comes from an uploaded file, a path on this
-        machine, or text typed directly into the app.
+    Creates (or, optionally, replaces the content of) up to 10 policies in
+    Drata in one pass:
+      - Each policy's content comes from an uploaded file (Word .docx,
+        PDF, or plain text), a path on this machine, or text typed
+        directly into the app.
       - Each policy can be given an owner (by email or by numeric Drata
         user ID), a renewal date, and a set of control IDs to map to it.
-      - By default, each policy is pushed all the way to Published
-        (Submit for Approval -> Override Approve -> Publish) using the
-        same API key -- there's a toggle to leave policies as Draft
-        instead.
+      - Each policy can be pushed to Draft, Approved, or all the way to
+        Published (Submit for Approval -> Override Approve -> Publish)
+        using the same API key -- a radio button controls how far each
+        batch goes.
       - Optionally, instead of creating a brand-new policy, the app can
         look up an existing Drata policy by exact name and replace its
         content, owner, description, and renewal date in place. If
@@ -48,12 +49,35 @@ import streamlit as st
 from drata_client import DrataClient, DrataAPIError
 
 
-NUM_POLICIES = 5
+NUM_POLICIES = 10
 
 DRAFT_ONLY = "Leave as Draft"
+APPROVE_ONLY = "Approve (Submit → Override Approve, stop before Publish)"
 PUBLISH_ALL_THE_WAY = "Publish (Submit → Override Approve → Publish)"
 
 RESUMABLE_STATUSES = ("DRAFT", "NEEDS_APPROVAL", "APPROVED")
+KNOWN_VERSION_STATUSES = RESUMABLE_STATUSES + ("PUBLISHED", "DISCARDED")
+
+# Document formats this app will take as policy content. Streamlit's
+# file_uploader uses these as its accept-list; the extension->content-type
+# map lets Local file path mode set the right multipart Content-Type for
+# Drata without depending on a separate "format" selector the way typed
+# text does.
+SUPPORTED_DOCUMENT_EXTENSIONS = ["docx", "doc", "pdf", "txt"]
+DOCUMENT_CONTENT_TYPES = {
+    "docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "doc": "application/msword",
+    "pdf": "application/pdf",
+    "txt": "text/plain",
+    "html": "text/html",
+    "htm": "text/html",
+}
+
+
+def guess_content_type(file_name: str, fallback: str = "application/octet-stream") -> str:
+    """Maps a file's extension to the MIME type Drata expects for it."""
+    ext = file_name.rsplit(".", 1)[-1].lower() if "." in file_name else ""
+    return DOCUMENT_CONTENT_TYPES.get(ext, fallback)
 
 st.set_page_config(page_title="Drata Policy Creator", page_icon="📄", layout="wide")
 
@@ -63,18 +87,23 @@ st.set_page_config(page_title="Drata Policy Creator", page_icon="📄", layout="
 # independent of a running app)
 # ----------------------------------------------------------------------
 def resolve_content(policy: dict) -> tuple[bytes, str, str]:
-    """Returns (file_bytes, file_name, content_type) for a policy's content source."""
+    """
+    Returns (file_bytes, file_name, content_type) for a policy's content
+    source. For an uploaded file or a local file path, the real file
+    extension drives the content type (Word .docx/.doc, PDF, or plain
+    text/HTML) -- the "Content format" selector only applies to the
+    "Type directly" source, since typed text has no file of its own to
+    derive a type from.
+    """
     mode = policy["content_mode"]
     safe_name = make_safe_filename(policy["name"] or f"policy_{policy['index']}")
-    is_html = policy["content_format"] == "HTML"
-    ext = "html" if is_html else "txt"
-    content_type = "text/html" if is_html else "text/plain"
 
     if mode == "Upload a file":
         f = policy["uploaded_file"]
         if f is None:
             raise ValueError("No file uploaded.")
-        return f.getvalue(), f.name, (f.type or content_type)
+        content_type = f.type or guess_content_type(f.name)
+        return f.getvalue(), f.name, content_type
 
     if mode == "Local file path":
         path = policy["local_path"].strip()
@@ -82,12 +111,16 @@ def resolve_content(policy: dict) -> tuple[bytes, str, str]:
             raise ValueError("No file path provided.")
         with open(path, "rb") as fh:
             data = fh.read()
-        return data, path.split("/")[-1], content_type
+        file_name = path.split("/")[-1]
+        return data, file_name, guess_content_type(file_name)
 
     # Type directly
     text = policy["typed_content"]
     if not text.strip():
         raise ValueError("No content provided.")
+    is_html = policy["content_format"] == "HTML"
+    ext = "html" if is_html else "txt"
+    content_type = "text/html" if is_html else "text/plain"
     if is_html:
         data = text_to_simple_html(text).encode("utf-8")
     else:
@@ -179,10 +212,11 @@ def advance_policy_lifecycle(
     poll_timeout: float,
     poll_interval: float,
     starting_status: str | None = None,
+    target_status: str = "PUBLISHED",
 ) -> dict:
     """
-    Resumable Draft -> Published lifecycle driver, used by the
-    "Activate/Publish Templates" tab.
+    Resumable Draft -> Published (or Draft -> Approved) lifecycle driver,
+    used by the "Activate/Publish Templates" tab.
 
     Unlike the Create/Replace flow (which always starts a just-created
     Draft at Submit for Approval), an existing policy picked up from a
@@ -194,6 +228,11 @@ def advance_policy_lifecycle(
     otherwise it looks it up) and only runs the remaining steps, so
     re-running this against a batch of policies is always safe and never
     repeats a step that already succeeded.
+
+    `target_status` is either "PUBLISHED" (the default: run every step,
+    including Publish) or "APPROVED" (stop once the policy reaches
+    Approved, same as this app's Create/Replace flow's "Approve" lifecycle
+    option -- never calls Publish).
 
     Returns {"ok": bool, "status": <last-seen PolicyVersion status>,
     "message": <human-readable result>}. Never raises -- every
@@ -219,6 +258,8 @@ def advance_policy_lifecycle(
         }
     if status not in RESUMABLE_STATUSES:
         return {"ok": False, "status": status, "message": f"Unrecognized status '{status}' — skipped."}
+    if status == "APPROVED" and target_status == "APPROVED":
+        return {"ok": True, "status": status, "message": "Already Approved — no action taken."}
 
     if status == "DRAFT":
         try:
@@ -264,6 +305,9 @@ def advance_policy_lifecycle(
             }
         status = "APPROVED"
 
+    if target_status == "APPROVED":
+        return {"ok": True, "status": "APPROVED", "message": "Approved ✅ (stopped before Publish, as configured)."}
+
     if status == "APPROVED":
         try:
             result = client.publish(policy_id)
@@ -307,10 +351,9 @@ for _i in range(1, NUM_POLICIES + 1):
 
 st.title("📄 Drata Policy Creator")
 st.caption(
-    "Create (or replace) 5 policies in Drata via the Public API, or activate "
-    "existing policy templates — set an owner, renewal date, and control "
-    "mappings, then optionally publish them all the way through Drata's "
-    "approval workflow."
+    f"Create (or replace) up to {NUM_POLICIES} policies in Drata via the Public "
+    "API, or activate existing policy templates — set an owner, renewal date, "
+    "and control mappings, then push them to Draft, Approved, or Published."
 )
 
 # ----------------------------------------------------------------------
@@ -411,16 +454,19 @@ with tab_create:
     st.subheader("Publish settings")
 
     lifecycle_mode = st.radio(
-        "After creating (or replacing) each policy:",
-        options=[PUBLISH_ALL_THE_WAY, DRAFT_ONLY],
+        "After creating (or replacing) each policy, push it to:",
+        options=[PUBLISH_ALL_THE_WAY, APPROVE_ONLY, DRAFT_ONLY],
         index=0,
         key="lifecycle_mode",
         help=(
-            "Publish drives each policy through Drata's approval workflow using "
-            "this API key: Submit for Approval → Override Approve → Publish. "
-            "An API key has no reviewer identity, so Override Approve (not a "
-            "plain Approve) is the only approval path available to it. Leave "
-            "as Draft skips all of that and stops right after creation."
+            "Publish drives each policy all the way through Drata's approval "
+            "workflow using this API key: Submit for Approval → Override "
+            "Approve → Publish. Approve runs the same Submit → Override "
+            "Approve steps but stops there, leaving the policy Approved "
+            "rather than Published. An API key has no reviewer identity, so "
+            "Override Approve (not a plain Approve) is the only approval "
+            "path available to it either way. Leave as Draft skips all of "
+            "that and stops right after creation."
         ),
     )
     override_reason = st.text_input(
@@ -430,8 +476,8 @@ with tab_create:
         help="Required by Drata when using Override Approve; shown in the policy's audit trail.",
     )
     st.caption(
-        "Content is uploaded as HTML or plain text (see each policy's **Content format** "
-        "setting below) — Drata renders HTML content with formatting; plain text is shown as-is."
+        "Policy content can be a Word document (.docx/.doc), a PDF, plain text, "
+        "or HTML — see each policy's content source below."
     )
 
     replace_existing = st.checkbox(
@@ -561,27 +607,29 @@ with tab_create:
             uploaded_file = None
             local_path = ""
             typed_content = ""
+            content_format = "HTML"
             if content_mode == "Upload a file":
                 uploaded_file = st.file_uploader(
-                    "Policy content file", key=f"upload_{i}", type=None
+                    "Policy content file (Word .docx/.doc, PDF, or TXT)",
+                    key=f"upload_{i}",
+                    type=SUPPORTED_DOCUMENT_EXTENSIONS,
                 )
             elif content_mode == "Local file path":
                 local_path = st.text_input(
-                    "Path to a text file on this machine",
+                    "Path to a Word (.docx/.doc), PDF, or TXT file on this machine",
                     key=f"path_{i}",
-                    help="e.g. policies/policy_1.txt",
+                    help="e.g. policies/policy_1.docx, policies/policy_1.pdf, or policies/policy_1.txt",
                 )
             else:
                 typed_content = st.text_area(
                     "Policy content", key=f"typed_{i}", height=200
                 )
-
-            content_format = st.selectbox(
-                "Content format",
-                options=["HTML", "Plain text"],
-                key=f"format_{i}",
-                help="HTML is recommended — Drata renders it with formatting.",
-            )
+                content_format = st.selectbox(
+                    "Content format",
+                    options=["HTML", "Plain text"],
+                    key=f"format_{i}",
+                    help="HTML is recommended — Drata renders it with formatting.",
+                )
 
             control_ids_raw = st.text_input(
                 "Control IDs to map (comma-separated — numeric IDs or control "
@@ -613,7 +661,7 @@ with tab_create:
     preview_only = st.checkbox(
         "Preview only (don't actually call Drata)", value=False, key="preview_only"
     )
-    create_clicked = st.button("🚀 Create all 5 policies in Drata", type="primary")
+    create_clicked = st.button(f"🚀 Create all {NUM_POLICIES} policies in Drata", type="primary")
 
     # --------------------------------------------------------------
     # Create / replace flow
@@ -917,6 +965,12 @@ with tab_create:
                         results.append(row)
                         continue
 
+                    if lifecycle_mode == APPROVE_ONLY:
+                        status.update(label=f"Policy {i}: {verb} (Approved)", state="complete")
+                        row["Result"] = f"✅ {verb} (Approved)"
+                        results.append(row)
+                        continue
+
                     # Step 3: Publish
                     try:
                         publish_result = client.publish(policy_id)
@@ -978,6 +1032,19 @@ with tab_templates:
         "never listed here."
     )
 
+    template_target_mode = st.radio(
+        "Push selected policies to:",
+        options=[PUBLISH_ALL_THE_WAY, APPROVE_ONLY],
+        index=0,
+        key="template_target_mode",
+        help=(
+            "Publish runs every remaining step, including Publish. Approve "
+            "stops once a policy reaches Approved and never calls Publish — "
+            "useful if you want policies reviewed and approved but not yet "
+            "live. Either way, a policy is only ever advanced from wherever "
+            "it currently is; nothing already Published is touched."
+        ),
+    )
     template_override_reason = st.text_input(
         "Override Approve reason",
         value="Approved via Drata Policy Creator app",
@@ -1033,6 +1100,73 @@ with tab_templates:
             except Exception as e:
                 st.error(f"Failed to load policies: {e}")
 
+    with st.expander(
+        "➕ Add a specific policy by ID "
+        "(for a policy missing from the bulk list above)"
+    ):
+        st.caption(
+            "The bulk load above only finds policies that already have a "
+            "Policy Version in Drata. A framework-recommended policy that's "
+            "been started in Drata's policy builder but never saved/created "
+            "as a version yet won't appear there — if you already know its "
+            "Policy ID (visible in its Drata URL, e.g. "
+            ".../governance/policies/builder/**4**/overview), look it up "
+            "directly here instead."
+        )
+        manual_id_raw = st.text_input("Policy ID", key="template_manual_id")
+        if st.button("🔍 Look up and add", key="template_manual_add_btn"):
+            if not api_key:
+                st.error("Enter a Drata API key in the sidebar first.")
+            elif not manual_id_raw.strip().isdigit():
+                st.error("Enter a numeric Policy ID.")
+            else:
+                manual_client = DrataClient(api_key=api_key, base_url=base_url)
+                pid = int(manual_id_raw.strip())
+                try:
+                    p = manual_client.get_policy(pid)
+                except DrataAPIError as e:
+                    st.error(f"Policy id={pid} lookup failed ({e.status_code}): {e}")
+                else:
+                    st.json(p)
+                    try:
+                        version_status = manual_client.get_policy_status(pid)
+                    except DrataAPIError:
+                        version_status = None
+
+                    if version_status not in KNOWN_VERSION_STATUSES:
+                        st.warning(
+                            f"Policy id={pid} exists, but no Policy Version was found "
+                            "for it. Drata's approval actions (Submit for Approval, "
+                            "Override Approve, Publish) need an existing Policy "
+                            "Version to act on, so there's nothing to activate here "
+                            "yet — this usually means the policy hasn't had any "
+                            "content saved yet (still sitting in Drata's builder). "
+                            "Use the **Create / Replace Policies** tab instead: check "
+                            "'replace existing', enter this Policy ID under 'Exact "
+                            "Policy ID to replace', and upload or type content for "
+                            "it — that creates its first Draft version, which you "
+                            "can then publish in the same step."
+                        )
+
+                    owner = p.get("owner")
+                    owner_id = owner.get("id") if isinstance(owner, dict) else owner
+                    new_row = {
+                        "Select": version_status in RESUMABLE_STATUSES,
+                        "ID": pid,
+                        "Name": p.get("name"),
+                        "Policy Status": p.get("status"),
+                        "Version Status": version_status,
+                        "Owner ID": owner_id,
+                        "Renewal Date": p.get("renewalDate"),
+                    }
+                    existing_ids = [r["ID"] for r in st.session_state.template_policies]
+                    if pid in existing_ids:
+                        st.session_state.template_policies[existing_ids.index(pid)] = new_row
+                        st.info(f"Updated the existing row for policy id={pid} below.")
+                    else:
+                        st.session_state.template_policies.append(new_row)
+                        st.success(f"Added policy id={pid} to the list below.")
+
     if st.session_state.template_policies:
         col_a, col_b = st.columns([2, 1])
         with col_a:
@@ -1087,6 +1221,9 @@ with tab_templates:
                                     poll_timeout=poll_timeout,
                                     poll_interval=poll_interval,
                                     starting_status=r.get("Version Status"),
+                                    target_status=(
+                                        "APPROVED" if template_target_mode == APPROVE_ONLY else "PUBLISHED"
+                                    ),
                                 )
                                 if outcome["ok"]:
                                     st.success(outcome["message"])

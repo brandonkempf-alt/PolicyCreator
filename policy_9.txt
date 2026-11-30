@@ -1,0 +1,41 @@
+Change Management Policy
+
+Purpose
+This policy establishes requirements for managing changes to production
+systems, applications, and infrastructure in a controlled and auditable
+manner.
+
+Scope
+This policy applies to all changes to production systems, including code
+deployments, infrastructure changes, and configuration changes that could
+affect the confidentiality, integrity, or availability of company or
+customer data.
+
+Policy
+
+1. Change Request
+All changes to production systems must be documented, describing the
+purpose, scope, and expected impact of the change.
+
+2. Review and Approval
+Changes must be reviewed and approved by someone other than the person
+who authored the change prior to being deployed to production.
+
+3. Testing
+Changes must be tested in a non-production environment where practical,
+prior to deployment, to reduce the risk of unintended impact.
+
+4. Deployment
+Changes must be deployed using a controlled, repeatable process, and
+deployment activity must be logged.
+
+5. Rollback
+A rollback or remediation plan must be identified for each change prior
+to deployment, in case the change needs to be reversed.
+
+6. Emergency Changes
+Emergency changes made outside the normal process must still be
+documented and retroactively reviewed as soon as practical afterward.
+
+Review
+This policy is reviewed at least annually by the policy owner.

@@ -2,22 +2,24 @@
 
 A Streamlit app with two tabs for working with policies in Drata using
 [Drata's Public API](https://developers.drata.com/openapi/reference/v2/):
-**Create / Replace Policies** (create 5 policies in one pass, or replace
-existing ones) and **Activate/Publish Templates** (bulk-publish policies
-that already exist in your tenant).
+**Create / Replace Policies** (create up to 10 policies in one pass, or
+replace existing ones) and **Activate/Publish Templates** (bulk-publish
+policies that already exist in your tenant).
 
 Features:
 
 - Connects to Drata via an API key (never hardcoded — entered in the app or
   stored in `.streamlit/secrets.toml`, which is gitignored).
 - **Create / Replace Policies** tab:
-  - Creates 5 policies, each with its own name, description, owner,
+  - Creates up to 10 policies, each with its own name, description, owner,
     renewal date, and control mappings.
-  - Each policy's content comes from an uploaded file, a local file path,
-    or text typed directly into the app.
-  - By default, pushes each policy all the way to **Published**
-    (Submit for Approval → Override Approve → Publish) using the same API
-    key. A toggle lets you leave policies as **Draft** instead.
+  - Each policy's content comes from an uploaded file (Word `.docx`/`.doc`,
+    PDF, or plain text), a local file path, or text typed directly into
+    the app.
+  - Pushes each policy to **Draft**, **Approved**, or all the way to
+    **Published** (Submit for Approval → Override Approve → Publish)
+    using the same API key — a radio button controls how far each batch
+    goes.
   - Optional: instead of creating a brand-new policy, look up an existing
     Drata policy by exact name and replace its content, owner,
     description, and renewal date in place — or target one specific
@@ -27,8 +29,9 @@ Features:
     below.
 - **Activate/Publish Templates** tab:
   - Lists every policy already in your Drata tenant (including Drata's
-    own default policy templates) and lets you bulk-publish any that
-    aren't yet Published, without uploading new content. See
+    own default policy templates) and lets you bulk-advance any that
+    aren't yet at your target state to **Approved** or **Published**,
+    without uploading new content. See
     [Activating/publishing existing policy templates](#activatingpublishing-existing-policy-templates)
     below.
 - A built-in Control ID lookup so you can find a control's numeric ID (or
@@ -43,14 +46,15 @@ Features:
 3. Get a Drata Public API key (see below) and either paste it into the
    app's sidebar at runtime, or copy `.streamlit/secrets.toml.example` to
    `.streamlit/secrets.toml` and fill it in.
-4. Fill in each of the 5 policy sections: name, description, owner,
-   renewal date, content, and control IDs. Sample placeholder content is
-   provided in `policies/policy_1.txt` through `policy_5.txt` if you want
-   to try the app before writing your real policy text.
+4. Fill in each of the 10 policy sections you need: name, description,
+   owner, renewal date, content, and control IDs — leave the rest blank
+   and the app skips them. Sample placeholder content is provided in
+   `policies/policy_1.txt` through `policy_10.txt` if you want to try the
+   app before writing your real policy text.
 5. Click **Test connection** in the sidebar to confirm your API key works.
 6. On the **Create / Replace Policies** tab, review the **Publish
-   settings** — decide whether policies should be published automatically
-   or left as drafts — then click **Create all 5 policies in Drata**.
+   settings** — choose whether policies should end up as Draft, Approved,
+   or Published — then click **Create all 10 policies in Drata**.
 
 Tip: check **Preview only** first to see exactly what will be sent to
 Drata for each policy before anything is actually created.
@@ -161,25 +165,59 @@ which get created automatically (usually sitting in Draft) when you
 enable a compliance framework, and need to be pushed through approval
 before they count toward your program.
 
-1. Click **"🔄 Load policies from Drata"**. The app fetches every policy in
-   the tenant and checks each one's real approval-workflow status (the
-   same `policyVersionStatus` lookup the Create/Replace tab uses) — this
-   can take a little while if your tenant has many policies, since it's
-   one status check per policy.
-2. Use **"Filter by name contains"** and **"Hide already-Published"** to
-   narrow the list down. Rows already sitting in Draft, Needs Approval, or
-   Approved are pre-selected (**Publish?** checked) for you; Published and
-   Discarded rows are left unchecked.
-3. Adjust the selection as needed, then click **"🚀 Publish selected
+1. Choose **"Push selected policies to:"** — **Publish** runs every
+   remaining step including Publish; **Approve** stops once a policy
+   reaches Approved and never calls Publish.
+2. Click **"🔄 Load policies from Drata"**. The app fetches every
+   non-Archived policy in the tenant (Archived policies are retired or
+   superseded records and are never shown here) and checks each one's
+   real approval-workflow status (the same `policyVersionStatus` lookup
+   the Create/Replace tab uses) — this can take a little while if your
+   tenant has many policies, since it's one status check per policy. All
+   loaded policies are shown by default.
+3. Optionally use **"Filter by name contains"** or **"Hide
+   already-Published"** to narrow the list down further. Rows already
+   sitting in Draft, Needs Approval, or Approved are pre-selected
+   (**Publish?** checked) for you; Published and Discarded rows are left
+   unchecked.
+4. Adjust the selection as needed, then click **"🚀 Publish selected
    policies"**.
 
-Each selected policy is driven through to Published using the same
-Submit for Approval → Override Approve → Publish workflow as the
-Create/Replace tab — but **resumed from wherever that policy's current
-version already is**, rather than restarted from Draft. A policy already
-sitting at Needs Approval only runs Override Approve and Publish; one
-already Approved only runs Publish; a policy already Published is left
-alone and reported as "no action taken." A policy whose current version
+### A policy missing from the bulk list
+
+The bulk "Load policies from Drata" only finds policies that already have
+at least one Policy Version in Drata. A framework-recommended policy
+that's been opened in Drata's policy builder but never actually saved/
+created as a version yet won't come back from that call at all — Drata's
+Public API has no endpoint for listing "available but not yet started"
+templates (only policies that already exist as real records).
+
+If you already know such a policy's ID — visible in its Drata URL, e.g.
+`.../governance/policies/builder/4/overview` is Policy ID `4` — expand
+**"➕ Add a specific policy by ID"** and look it up directly. Two outcomes:
+
+- **It has a real Policy Version already** (it just didn't show up in the
+  bulk list for some other reason, e.g. pagination): it's added to the
+  table below exactly like a bulk-loaded row, ready to select and publish.
+- **It has no Policy Version yet** (the common case for a policy that's
+  still sitting unsaved in Drata's builder): the lookup still shows you
+  the raw policy record, but warns that there's nothing to activate —
+  Drata's approval actions need an existing Policy Version to act on, and
+  this policy doesn't have one. In that case, switch to the **Create /
+  Replace Policies** tab, check **"replace existing"**, enter this Policy
+  ID under **"Exact Policy ID to replace"**, and upload or type content
+  for it. That creates the policy's first Draft version — and, if you
+  leave the lifecycle on Publish, carries it all the way through in the
+  same step.
+
+Each selected policy is driven toward your chosen target (Approved or
+Published) using the same Submit for Approval → Override Approve →
+Publish workflow as the Create/Replace tab — but **resumed from wherever
+that policy's current version already is**, rather than restarted from
+Draft. A policy already sitting at Needs Approval only runs the
+remaining steps toward your target; a policy already at or past the
+target (e.g. already Approved, with Approve as the target) is left alone
+and reported as "no action taken." A policy whose current version
 is Discarded can't be auto-published (Drata has no "undiscard" action) and
 is skipped with an explanation — upload a new version for it instead,
 e.g. via the Create/Replace tab's replace flow.
@@ -273,8 +311,9 @@ wrong.
 - `app.py` — the Streamlit UI and orchestration logic.
 - `drata_client.py` — a small client wrapping the Drata Public API calls
   this app uses.
-- `policies/policy_1.txt` … `policy_5.txt` — sample placeholder policy
-  content, safe to use for a test run or replace with your own.
+- `policies/policy_1.txt` … `policy_10.txt` — sample placeholder policy
+  content, safe to use for a test run or replace with your own (any of
+  Word `.docx`/`.doc`, PDF, or plain text).
 - `requirements.txt` — Python dependencies.
 - `.streamlit/secrets.toml.example` — copy to `.streamlit/secrets.toml`
   and fill in your API key (gitignored; never commit the real file).

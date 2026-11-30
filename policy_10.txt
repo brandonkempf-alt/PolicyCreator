@@ -1,0 +1,47 @@
+Physical and Environmental Security Policy
+
+Purpose
+This policy establishes requirements for protecting the company's
+facilities, equipment, and the information they house from unauthorized
+physical access, damage, and environmental hazards.
+
+Scope
+This policy applies to all company-owned or company-leased facilities,
+and to any third-party facility (such as a data center) that hosts
+company systems or data.
+
+Policy
+
+1. Physical Access Control
+Access to company facilities and sensitive areas (such as server rooms)
+must be restricted to authorized personnel and controlled through
+mechanisms such as badges, locks, or sign-in procedures.
+
+2. Visitor Management
+Visitors to company facilities must be signed in, identified, and
+accompanied or monitored while on premises, consistent with the
+sensitivity of the area visited.
+
+3. Equipment Protection
+Equipment must be positioned and maintained to reduce the risk of damage
+from environmental hazards, and critical systems must have appropriate
+power and environmental safeguards (such as backup power or fire
+suppression) where applicable.
+
+4. Third-Party Facilities
+Where the company relies on a third-party facility (such as a cloud data
+center), the company must obtain reasonable assurance that the facility
+maintains appropriate physical and environmental security controls.
+
+5. Media Disposal
+Physical media containing company or customer data must be securely
+destroyed when no longer needed, consistent with the company's data
+classification requirements.
+
+6. Incident Reporting
+Any unauthorized physical access, loss, or damage to a facility or its
+equipment must be reported in accordance with the company's Incident
+Response Policy.
+
+Review
+This policy is reviewed at least annually by the policy owner.
