@@ -8,15 +8,14 @@ Drata's Public API:
   Create / Replace Policies
     Creates (or, optionally, replaces the content of) up to 10 policies in
     Drata in one pass:
-      - Each policy's content comes from an uploaded file (Word .docx,
-        PDF, or plain text), a path on this machine, or text typed
-        directly into the app.
+      - Each policy's content comes from an uploaded file: Word
+        (.docx/.doc), PDF, or plain text (.txt).
       - Each policy can be given an owner (by email or by numeric Drata
         user ID), a renewal date, and a set of control IDs to map to it.
-      - Each policy can be pushed to Draft, Approved, or all the way to
-        Published (Submit for Approval -> Override Approve -> Publish)
-        using the same API key -- a radio button controls how far each
-        batch goes.
+      - Each policy has its own Draft / Approved / Published setting --
+        a per-policy radio button controls how far that policy goes
+        (Submit for Approval -> Override Approve -> Publish, using the
+        same API key), independent of the other policies in the batch.
       - Optionally, instead of creating a brand-new policy, the app can
         look up an existing Drata policy by exact name and replace its
         content, owner, description, and renewal date in place. If
@@ -41,8 +40,6 @@ app makes and why.
 from __future__ import annotations
 
 import datetime as dt
-import html as html_lib
-import re
 
 import streamlit as st
 
@@ -88,44 +85,17 @@ st.set_page_config(page_title="Drata Policy Creator", page_icon="📄", layout="
 # ----------------------------------------------------------------------
 def resolve_content(policy: dict) -> tuple[bytes, str, str]:
     """
-    Returns (file_bytes, file_name, content_type) for a policy's content
-    source. For an uploaded file or a local file path, the real file
-    extension drives the content type (Word .docx/.doc, PDF, or plain
-    text/HTML) -- the "Content format" selector only applies to the
-    "Type directly" source, since typed text has no file of its own to
-    derive a type from.
+    Returns (file_bytes, file_name, content_type) for a policy's uploaded
+    content file. The real file extension drives the content type (Word
+    .docx/.doc, PDF, or plain text), preferring the browser-supplied MIME
+    type when Streamlit provides one and falling back to an
+    extension-based guess otherwise.
     """
-    mode = policy["content_mode"]
-    safe_name = make_safe_filename(policy["name"] or f"policy_{policy['index']}")
-
-    if mode == "Upload a file":
-        f = policy["uploaded_file"]
-        if f is None:
-            raise ValueError("No file uploaded.")
-        content_type = f.type or guess_content_type(f.name)
-        return f.getvalue(), f.name, content_type
-
-    if mode == "Local file path":
-        path = policy["local_path"].strip()
-        if not path:
-            raise ValueError("No file path provided.")
-        with open(path, "rb") as fh:
-            data = fh.read()
-        file_name = path.split("/")[-1]
-        return data, file_name, guess_content_type(file_name)
-
-    # Type directly
-    text = policy["typed_content"]
-    if not text.strip():
-        raise ValueError("No content provided.")
-    is_html = policy["content_format"] == "HTML"
-    ext = "html" if is_html else "txt"
-    content_type = "text/html" if is_html else "text/plain"
-    if is_html:
-        data = text_to_simple_html(text).encode("utf-8")
-    else:
-        data = text.encode("utf-8")
-    return data, f"{safe_name}.{ext}", content_type
+    f = policy["uploaded_file"]
+    if f is None:
+        raise ValueError("No file uploaded.")
+    content_type = f.type or guess_content_type(f.name)
+    return f.getvalue(), f.name, content_type
 
 
 def resolve_owner_id(client: DrataClient, policy: dict):
@@ -188,20 +158,6 @@ def resolve_control_codes(client: DrataClient, tokens: list) -> tuple[list, list
 def parse_control_ids(raw: str) -> list:
     """Splits a comma-separated Control IDs field into cleaned tokens."""
     return [t.strip() for t in raw.split(",") if t.strip()]
-
-
-def text_to_simple_html(text: str) -> str:
-    """Wraps plain typed text in minimal HTML, preserving paragraph breaks."""
-    paragraphs = [p for p in re.split(r"\n\s*\n", text.strip()) if p.strip()]
-    body = "".join(
-        f"<p>{html_lib.escape(p).replace(chr(10), '<br>')}</p>" for p in paragraphs
-    )
-    return f"<html><body>{body}</body></html>"
-
-
-def make_safe_filename(name: str) -> str:
-    safe = re.sub(r"[^A-Za-z0-9_-]+", "_", name.strip())
-    return safe.strip("_") or "policy"
 
 
 def advance_policy_lifecycle(
@@ -452,23 +408,11 @@ with tab_create:
     # Publish settings
     # --------------------------------------------------------------
     st.subheader("Publish settings")
-
-    lifecycle_mode = st.radio(
-        "After creating (or replacing) each policy, push it to:",
-        options=[PUBLISH_ALL_THE_WAY, APPROVE_ONLY, DRAFT_ONLY],
-        index=0,
-        key="lifecycle_mode",
-        help=(
-            "Publish drives each policy all the way through Drata's approval "
-            "workflow using this API key: Submit for Approval → Override "
-            "Approve → Publish. Approve runs the same Submit → Override "
-            "Approve steps but stops there, leaving the policy Approved "
-            "rather than Published. An API key has no reviewer identity, so "
-            "Override Approve (not a plain Approve) is the only approval "
-            "path available to it either way. Leave as Draft skips all of "
-            "that and stops right after creation."
-        ),
+    st.caption(
+        "How far each policy is pushed (Draft / Approved / Published) is set "
+        "per policy below, in each policy's own section."
     )
+
     override_reason = st.text_input(
         "Override Approve reason",
         value="Approved via Drata Policy Creator app",
@@ -476,8 +420,8 @@ with tab_create:
         help="Required by Drata when using Override Approve; shown in the policy's audit trail.",
     )
     st.caption(
-        "Policy content can be a Word document (.docx/.doc), a PDF, plain text, "
-        "or HTML — see each policy's content source below."
+        "Policy content is uploaded as a Word document (.docx/.doc), a PDF, or "
+        "a plain text file — see each policy's file upload below."
     )
 
     replace_existing = st.checkbox(
@@ -517,6 +461,25 @@ with tab_create:
             name = st.text_input("Policy name", key=f"name_{i}")
             description = st.text_area(
                 "Description", key=f"desc_{i}", help="Required by Drata."
+            )
+
+            policy_lifecycle_mode = st.radio(
+                "Push this policy to:",
+                options=[PUBLISH_ALL_THE_WAY, APPROVE_ONLY, DRAFT_ONLY],
+                index=0,
+                key=f"lifecycle_mode_{i}",
+                horizontal=True,
+                help=(
+                    "Publish drives this policy all the way through Drata's "
+                    "approval workflow using the API key above: Submit for "
+                    "Approval → Override Approve → Publish. Approve runs the "
+                    "same Submit → Override Approve steps but stops there, "
+                    "leaving the policy Approved rather than Published. An "
+                    "API key has no reviewer identity, so Override Approve "
+                    "(not a plain Approve) is the only approval path "
+                    "available to it either way. Leave as Draft skips all of "
+                    "that and stops right after creation."
+                ),
             )
 
             owner_mode = st.radio(
@@ -598,38 +561,11 @@ with tab_create:
                 elif found_matches == []:
                     st.info(f"No policies found named exactly '{name.strip()}'.")
 
-            content_mode = st.radio(
-                "Content source",
-                options=["Upload a file", "Local file path", "Type directly"],
-                key=f"content_mode_{i}",
-                horizontal=True,
+            uploaded_file = st.file_uploader(
+                "Policy content file (Word .docx/.doc, PDF, or TXT)",
+                key=f"upload_{i}",
+                type=SUPPORTED_DOCUMENT_EXTENSIONS,
             )
-            uploaded_file = None
-            local_path = ""
-            typed_content = ""
-            content_format = "HTML"
-            if content_mode == "Upload a file":
-                uploaded_file = st.file_uploader(
-                    "Policy content file (Word .docx/.doc, PDF, or TXT)",
-                    key=f"upload_{i}",
-                    type=SUPPORTED_DOCUMENT_EXTENSIONS,
-                )
-            elif content_mode == "Local file path":
-                local_path = st.text_input(
-                    "Path to a Word (.docx/.doc), PDF, or TXT file on this machine",
-                    key=f"path_{i}",
-                    help="e.g. policies/policy_1.docx, policies/policy_1.pdf, or policies/policy_1.txt",
-                )
-            else:
-                typed_content = st.text_area(
-                    "Policy content", key=f"typed_{i}", height=200
-                )
-                content_format = st.selectbox(
-                    "Content format",
-                    options=["HTML", "Plain text"],
-                    key=f"format_{i}",
-                    help="HTML is recommended — Drata renders it with formatting.",
-                )
 
             control_ids_raw = st.text_input(
                 "Control IDs to map (comma-separated — numeric IDs or control "
@@ -642,16 +578,13 @@ with tab_create:
                     "index": i,
                     "name": name,
                     "description": description,
+                    "lifecycle_mode": policy_lifecycle_mode,
                     "owner_mode": owner_mode,
                     "owner_email": owner_email,
                     "owner_id_raw": owner_id_raw,
                     "renewal_date": renewal_date,
                     "replace_id_raw": replace_id_raw,
-                    "content_mode": content_mode,
                     "uploaded_file": uploaded_file,
-                    "local_path": local_path,
-                    "typed_content": typed_content,
-                    "content_format": content_format,
                     "control_ids_raw": control_ids_raw,
                 }
             )
@@ -879,7 +812,7 @@ with tab_create:
                             st.warning(f"Policy {verb}, but control mapping failed: {e}")
 
                     # 12. Lifecycle
-                    if lifecycle_mode == DRAFT_ONLY or policy_id is None:
+                    if policy["lifecycle_mode"] == DRAFT_ONLY or policy_id is None:
                         status.update(label=f"Policy {i}: {verb} (Draft)", state="complete")
                         row["Result"] = f"✅ {verb} (Draft)"
                         results.append(row)
@@ -965,7 +898,7 @@ with tab_create:
                         results.append(row)
                         continue
 
-                    if lifecycle_mode == APPROVE_ONLY:
+                    if policy["lifecycle_mode"] == APPROVE_ONLY:
                         status.update(label=f"Policy {i}: {verb} (Approved)", state="complete")
                         row["Result"] = f"✅ {verb} (Approved)"
                         results.append(row)

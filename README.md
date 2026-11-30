@@ -13,13 +13,12 @@ Features:
 - **Create / Replace Policies** tab:
   - Creates up to 10 policies, each with its own name, description, owner,
     renewal date, and control mappings.
-  - Each policy's content comes from an uploaded file (Word `.docx`/`.doc`,
-    PDF, or plain text), a local file path, or text typed directly into
-    the app.
-  - Pushes each policy to **Draft**, **Approved**, or all the way to
-    **Published** (Submit for Approval → Override Approve → Publish)
-    using the same API key — a radio button controls how far each batch
-    goes.
+  - Each policy's content comes from an uploaded file — Word
+    (`.docx`/`.doc`), PDF, or plain text (`.txt`).
+  - Each policy has its own **Publish settings** — push it to **Draft**,
+    **Approved**, or all the way to **Published** (Submit for Approval →
+    Override Approve → Publish) using the same API key. Different
+    policies in the same batch can target different states.
   - Optional: instead of creating a brand-new policy, look up an existing
     Drata policy by exact name and replace its content, owner,
     description, and renewal date in place — or target one specific
@@ -47,14 +46,15 @@ Features:
    app's sidebar at runtime, or copy `.streamlit/secrets.toml.example` to
    `.streamlit/secrets.toml` and fill it in.
 4. Fill in each of the 10 policy sections you need: name, description,
-   owner, renewal date, content, and control IDs — leave the rest blank
-   and the app skips them. Sample placeholder content is provided in
-   `policies/policy_1.txt` through `policy_10.txt` if you want to try the
-   app before writing your real policy text.
+   owner, renewal date, a content file (Word, PDF, or TXT — see below),
+   control IDs, and that policy's own Draft/Approved/Published setting —
+   leave the rest blank and the app skips them. Sample placeholder `.txt`
+   content is provided in `policies/policy_1.txt` through
+   `policies/policy_10.txt` if you want to try the app before writing
+   your real policy documents.
 5. Click **Test connection** in the sidebar to confirm your API key works.
-6. On the **Create / Replace Policies** tab, review the **Publish
-   settings** — choose whether policies should end up as Draft, Approved,
-   or Published — then click **Create all 10 policies in Drata**.
+6. On the **Create / Replace Policies** tab, click **Create all 10
+   policies in Drata**.
 
 Tip: check **Preview only** first to see exactly what will be sent to
 Drata for each policy before anything is actually created.
