@@ -680,6 +680,7 @@ class DrataClient:
         genuinely existed in Drata.
         """
         page_size = 50  # Drata's public list endpoints commonly reject size > 50-500
+        last_error: Optional[DrataAPIError] = None
         for path in ("/public/v2/controls", "/public/controls"):
             cursor: Optional[str] = None
             got_any = False
@@ -700,10 +701,18 @@ class DrataClient:
                     cursor = pagination.get("cursor")
                     if not cursor:
                         break
-            except DrataAPIError:
+            except DrataAPIError as e:
+                # Don't silently swallow this -- a 401/403/404 here means
+                # every control lookup will come back looking like "no
+                # matches found" with no indication anything actually went
+                # wrong. Try the fallback path first; only raise if neither
+                # path ever returned anything.
+                last_error = e
                 continue
             if got_any:
                 return  # this path worked; don't also try the fallback
+        if last_error is not None:
+            raise last_error
 
     def search_controls(self, query: str, max_pages: int = 10) -> list:
         """
