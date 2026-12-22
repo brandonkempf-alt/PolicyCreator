@@ -379,43 +379,6 @@ class DrataClient:
             return exact_matches[0], exact_matches
         return None, exact_matches
 
-    def list_all_policies(self, statuses: Optional[list] = None, max_pages: int = 40) -> list:
-        """
-        Returns every policy in the tenant via GET /public/v2/policies,
-        paginating through the endpoint's cursor. Unlike find_policy_by_name,
-        this does no name filtering -- callers get the raw records to
-        filter/display however they like. Used by the "Activate/Publish
-        Templates" tab to list every policy in the tenant (including Drata's
-        default policy templates) and let the user pick which ones to push
-        through the lifecycle.
-
-        `statuses`, if given, is passed through as the endpoint's
-        `statuses[]` filter -- this is the Policy-level status (ACTIVE /
-        ARCHIVED / REPLACED / UNACCEPTABLE / OUTDATED), NOT the
-        version-workflow status (DRAFT / NEEDS_APPROVAL / APPROVED /
-        PUBLISHED / DISCARDED) -- that one isn't filterable from this
-        endpoint at all; see get_policy_status() for how callers determine
-        it per-policy. Left unset by default, which returns whatever Drata
-        considers its default (active) set of policies.
-        """
-        records: list = []
-        cursor: Optional[str] = None
-        for _ in range(max_pages):
-            params: dict[str, Any] = {"size": 100}
-            if statuses:
-                params["statuses"] = statuses
-            if cursor:
-                params["cursor"] = cursor
-            resp = self._request("GET", "/public/v2/policies", params=params)
-            body = resp.json()
-            page_records = body.get("data", []) if isinstance(body, dict) else []
-            records.extend(page_records)
-            pagination = body.get("pagination", {}) if isinstance(body, dict) else {}
-            cursor = pagination.get("cursor")
-            if not cursor or not page_records:
-                break
-        return records
-
     def get_policy(self, policy_id: str, expand: Optional[str] = None) -> dict:
         params = {"expand": expand} if expand else None
         resp = self._request("GET", f"/public/v2/policies/{policy_id}", params=params)
@@ -704,16 +667,28 @@ class DrataClient:
         falling back to /public/controls. Shared by search_controls (fuzzy,
         UI helper) and resolve_control_code (exact, used to auto-resolve a
         typed control code like "DCF-37" into its numeric ID).
+
+        Paginates via the endpoint's `cursor` (same convention as every
+        other listing endpoint in this client, e.g. find_policy_by_name) --
+        NOT `page`/`limit`, which Drata's v2 listing endpoints don't
+        support. An earlier version of this method sent `page`/`limit`
+        instead, which the real API silently ignores: every "page" request
+        came back with the identical first `size` controls, so only the
+        first 50 (or however many fit under `size`) controls in the tenant
+        were ever actually checked -- any control beyond that (alphabetically
+        or by creation order) could never be found by code, even though it
+        genuinely existed in Drata.
         """
-        page_size = 50  # Drata's public list endpoints commonly reject limit > 50
+        page_size = 50  # Drata's public list endpoints commonly reject size > 50-500
         for path in ("/public/v2/controls", "/public/controls"):
-            page = 1
+            cursor: Optional[str] = None
             got_any = False
             try:
-                while page <= max_pages:
-                    resp = self._request(
-                        "GET", path, params={"page": page, "limit": page_size}
-                    )
+                for _ in range(max_pages):
+                    params: dict[str, Any] = {"size": page_size}
+                    if cursor:
+                        params["cursor"] = cursor
+                    resp = self._request("GET", path, params=params)
                     body = resp.json()
                     records = body.get("data", body) if isinstance(body, dict) else body
                     if not records:
@@ -721,11 +696,9 @@ class DrataClient:
                     got_any = True
                     for record in records:
                         yield record
-                    total_pages = body.get("totalPages") if isinstance(body, dict) else None
-                    page += 1
-                    if total_pages is not None and page > total_pages:
-                        break
-                    if len(records) < page_size:
+                    pagination = body.get("pagination", {}) if isinstance(body, dict) else {}
+                    cursor = pagination.get("cursor")
+                    if not cursor:
                         break
             except DrataAPIError:
                 continue
